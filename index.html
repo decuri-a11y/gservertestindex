@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>메이커스나래 종합건설사 - 입찰공고 조회</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; padding: 20px; background-color: #f4f7f6; color: #333; }
+        .info-box { background: #fff; padding: 15px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        button { background: #27ae60; color: white; border: none; padding: 12px 24px; font-size: 16px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #219150; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        th, td { padding: 12px; border: 1px solid #ddd; text-align: center; font-size: 14px; }
+        th { background-color: #2c3e50; color: white; }
+        a { color: #3498db; text-decoration: none; font-weight: bold; }
+        a:hover { text-decoration: underline; }
+        #status { margin-top: 15px; font-weight: bold; color: #e74c3c; }
+    </style>
+</head>
+<body>
+
+    <h1>🏢 메이커스나래 종합건설사 입찰공고 실시간 조회</h1>
+    
+    <div class="info-box">
+        <p><strong>검색 조건:</strong> 최근 1주일 / 추정가격 10억 원 이상 / 시설공사</p>
+        <button onclick="fetchBidData()">공고 실시간 불러오기</button>
+        <div id="status">상단의 버튼을 눌러주세요. (첫 실행 시 서버를 깨우느라 30초~1분 정도 걸릴 수 있습니다.)</div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th width="15%">공고번호</th>
+                <th width="45%">공고명</th>
+                <th width="15%">추정가격(원)</th>
+                <th width="15%">공고일시</th>
+                <th width="10%">상세보기</th>
+            </tr>
+        </thead>
+        <tbody id="resultBody">
+            <tr>
+                <td colspan="5">결과가 여기에 표시됩니다.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <script>
+        async function fetchBidData() {
+            const statusDiv = document.getElementById('status');
+            const resultBody = document.getElementById('resultBody');
+            
+            resultBody.innerHTML = '';
+            statusDiv.style.color = "#2980b9";
+            statusDiv.innerHTML = "⏳ 메이커스나래 전용 서버(Render)에서 조달청 데이터를 가져오는 중입니다...";
+
+            // 사용자 지정 Render 주소 연동
+            const RENDER_URL = 'https://gservernode.onrender.com/api/bids';
+
+            try {
+                // 내 백엔드 서버로 요청
+                const response = await fetch(RENDER_URL);
+                
+                if (!response.ok) {
+                    throw new Error(`서버 통신 에러 (상태 코드: ${response.status})`);
+                }
+
+                const data = await response.json();
+                
+                // 조달청 API에서 에러를 뱉었을 경우 처리
+                if (data.response && data.response.header && data.response.header.resultCode !== '00') {
+                    throw new Error(`API 에러: ${data.response.header.resultMsg}`);
+                }
+
+                let items = data.response?.body?.items || [];
+                if (!Array.isArray(items) && typeof items === 'object') {
+                    items = [items];
+                }
+                
+                // 10억 이상 필터링
+                const targetItems = items.filter(item => {
+                    const price = Number(item.presmptPrce || 0);
+                    return price >= 1000000000; 
+                });
+
+                if (targetItems.length === 0) {
+                    statusDiv.style.color = "#333";
+                    statusDiv.innerHTML = "✅ 조회가 완료되었으나, 최근 1주일 내 10억 이상 공고가 없습니다.";
+                    resultBody.innerHTML = '<tr><td colspan="5">해당 조건에 맞는 공고가 없습니다.</td></tr>';
+                    return;
+                }
+
+                // 화면 출력
+                targetItems.forEach(item => {
+                    const tr = document.createElement('tr');
+                    const detailUrl = item.bidNtceDtlUrl || `https://www.g2b.go.kr:8081/ep/invitation/publish/bidInfoDtl.do?bidno=${item.bidNtceNo}`;
+
+                    tr.innerHTML = `
+                        <td>${item.bidNtceNo || '-'}</td>
+                        <td style="text-align: left;">${item.bidNtceNm || '-'}</td>
+                        <td style="text-align: right; color: #27ae60; font-weight: bold;">${Number(item.presmptPrce).toLocaleString()}</td>
+                        <td>${item.bidNtceDt ? item.bidNtceDt.substring(0, 10) : '-'}</td>
+                        <td><a href="${detailUrl}" target="_blank">이동</a></td>
+                    `;
+                    resultBody.appendChild(tr);
+                });
+
+                statusDiv.style.color = "#27ae60";
+                statusDiv.innerHTML = `✅ 데이터 호출 성공! (10억 이상 총 ${targetItems.length}건을 찾았습니다.)`;
+
+            } catch (error) {
+                statusDiv.style.color = "#e74c3c";
+                statusDiv.innerHTML = `❌ 서버 오류 발생: ${error.message} <br> 잠시 후 다시 시도해주세요.`;
+                console.error("Fetch Error:", error);
+            }
+        }
+    </script>
+</body>
+</html>
